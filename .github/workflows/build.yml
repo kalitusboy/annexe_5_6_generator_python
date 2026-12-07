@@ -1,7 +1,9 @@
-name: Build Windows exe
+name: Build Windows installer
+
 on:
   push: { branches: [main, master] }
   workflow_dispatch:
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,16 +13,49 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -t .
+
   build-windows:
     needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt pyinstaller
-      - run: pyinstaller habitat_rural.spec --noconfirm
-      - run: mkdir dist/HabitatRural/templates
-        shell: bash
-      - uses: actions/upload-artifact@v4
-        with: { name: HabitatRural-windows, path: dist/HabitatRural }
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Build exe with PyInstaller
+        run: pyinstaller habitat_rural.spec --noconfirm
+
+      - name: Ensure templates folder exists
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path dist\HabitatRural\templates | Out-Null
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+
+      - name: Build Setup with Inno Setup
+        shell: pwsh
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$ver installer.iss
+
+      - name: Upload Setup (installer)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HabitatRural-Setup
+          path: dist/installer/*.exe
+
+      - name: Upload portable folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: HabitatRural-portable
+          path: dist/HabitatRural
