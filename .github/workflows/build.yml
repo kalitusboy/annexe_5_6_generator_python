@@ -1,0 +1,26 @@
+name: Build Windows exe
+on:
+  push: { branches: [main, master] }
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -t .
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller habitat_rural.spec --noconfirm
+      - run: mkdir dist/HabitatRural/templates
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: HabitatRural-windows, path: dist/HabitatRural }
